@@ -26,7 +26,7 @@ export default function UploadStep({
   
   const acceptTypes = type === 'image'
     ? 'image/jpeg,image/png,image/webp,image/gif'
-    : 'audio/mpeg,audio/wav,audio/mp3,audio/flac,audio/ogg';
+    : 'audio/mpeg,audio/wav,audio/mp3,audio/flac,audio/ogg,audio/mp4,audio/x-m4a,.m4a';
   
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -136,7 +136,7 @@ export default function UploadStep({
             <div className="flex items-center gap-2 text-surface-400">
               <Upload className="w-4 h-4" />
               <span className="text-xs">
-                {type === 'image' ? 'JPG, PNG, WebP, GIF' : 'MP3, WAV, FLAC, OGG'}
+                {type === 'image' ? 'JPG, PNG, WebP, GIF' : 'MP3, WAV, FLAC, OGG, M4A'}
               </span>
             </div>
           </>
@@ -145,4 +145,3 @@ export default function UploadStep({
     </div>
   );
 }
-

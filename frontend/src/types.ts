@@ -184,11 +184,33 @@ export interface AudioFeatures extends AudioMetrics {
 // Session Types
 // ============================================================================
 
+export type DropPreset = 'standard' | 'short';
+
+export interface DropWindow {
+  start_time: number;
+  end_time: number;
+}
+
+export interface DropCandidate {
+  id: string;
+  label: string;
+  time: number;
+  windows: Record<DropPreset, DropWindow>;
+}
+
+export interface DropAnalysis {
+  bpm: number | null;
+  candidates: DropCandidate[];
+  selected_candidate_id: string | null;
+  default_window: DropWindow;
+}
+
 export interface SessionData {
   session_id: string;
   image_path: string | null;
   audio_path: string | null;
   audio_duration: number | null;
+  drop_analysis: DropAnalysis | null;
   start_time: number;
   end_time: number | null;
   aspect_ratio: string;

@@ -23,6 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from audio_analysis import analyze_audio, get_waveform_data, get_audio_duration, AudioFeatures
+from drop_detection import DropAnalysis, analyze_drops, fallback_analysis
 from effect_engine import (
     EffectToggles, EffectToggle, EffectParameters, ImageContext, SubjectBounds, GlowPoint,
     calculate_effect_parameters, toggles_from_dict, toggles_to_dict, image_context_from_dict,
@@ -137,6 +138,7 @@ class SessionData(BaseModel):
     image_path: Optional[str] = None
     audio_path: Optional[str] = None
     audio_duration: Optional[float] = None
+    drop_analysis: Optional[DropAnalysis] = None
     start_time: float = 0.0
     end_time: Optional[float] = None
     aspect_ratio: str = "9:16"
@@ -403,9 +405,12 @@ async def upload_audio(session_id: str, file: UploadFile = File(...)):
     if session_id not in sessions:
         raise HTTPException(status_code=404, detail="Session not found")
     
-    allowed_types = ["audio/mpeg", "audio/wav", "audio/mp3", "audio/x-wav", "audio/flac", "audio/ogg"]
+    allowed_types = [
+        "audio/mpeg", "audio/wav", "audio/mp3", "audio/x-wav", "audio/flac", "audio/ogg",
+        "audio/mp4", "audio/x-m4a", "audio/m4a",
+    ]
     if file.content_type not in allowed_types:
-        raise HTTPException(status_code=400, detail="Invalid audio type. Use MP3, WAV, FLAC, or OGG.")
+        raise HTTPException(status_code=400, detail="Invalid audio type. Use MP3, WAV, FLAC, OGG, or M4A.")
     
     session_dir = UPLOAD_DIR / session_id
     session_dir.mkdir(exist_ok=True)
@@ -417,26 +422,45 @@ async def upload_audio(session_id: str, file: UploadFile = File(...)):
         content = await file.read()
         f.write(content)
     
-    duration = get_audio_duration(str(audio_path))
-    
-    sessions[session_id].audio_path = str(audio_path)
-    sessions[session_id].audio_duration = duration
-    sessions[session_id].end_time = min(30.0, duration)
-    sessions[session_id].audio_analysis_cache = None
-    sessions[session_id].audio_analysis_cache_key = None
-    sessions[session_id].effect_params_cache_key = None
+    duration = await asyncio.to_thread(get_audio_duration, str(audio_path))
+    try:
+        drop_analysis = await asyncio.to_thread(analyze_drops, str(audio_path), duration)
+    except Exception:
+        logging.getLogger(__name__).exception("Drop analysis failed for session %s", session_id)
+        drop_analysis = fallback_analysis(duration)
+
+    session = sessions[session_id]
+    session.audio_path = str(audio_path)
+    session.audio_duration = duration
+    session.drop_analysis = drop_analysis
+    session.start_time = drop_analysis.default_window.start_time
+    session.end_time = drop_analysis.default_window.end_time
+    session.audio_analysis_cache = None
+    session.audio_analysis_cache_key = None
+    session.effect_params_cache_key = None
     effect_params_cache.pop(session_id, None)
 
     return {
         "message": "Audio uploaded",
         "path": str(audio_path),
-        "duration": duration
+        "duration": duration,
+        "drop_analysis": drop_analysis,
     }
 
 
 # ============================================================================
 # Audio Endpoints
 # ============================================================================
+
+@app.get("/audio/drops/{session_id}")
+async def get_audio_drops(session_id: str) -> DropAnalysis:
+    session = sessions.get(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if session.drop_analysis is None:
+        raise HTTPException(status_code=400, detail="No audio uploaded")
+    return session.drop_analysis
+
 
 @app.get("/audio/waveform/{session_id}")
 async def get_waveform(session_id: str, num_points: int = 1000):
@@ -476,6 +500,8 @@ async def stream_audio(session_id: str, request: Request):
         ".wav": "audio/wav",
         ".flac": "audio/flac",
         ".ogg": "audio/ogg",
+        ".m4a": "audio/mp4",
+        ".mp4": "audio/mp4",
     }
     media_type = media_types.get(ext, "audio/mpeg")
     

@@ -12,10 +12,6 @@ from typing import List, Tuple, Optional
 from scipy.signal import find_peaks
 
 
-# Cache for loaded audio to avoid reloading
-_audio_cache: dict = {}
-
-
 def coerce_tempo(tempo) -> float:
     """Coerce librosa beat_track tempo to a Python float.
 
@@ -232,11 +228,6 @@ def get_waveform_data(audio_path: str, num_points: int = 200) -> List[Tuple[floa
     # Use very low sample rate for fast loading (just for visualization)
     # 8000 Hz is enough for waveform display
     y, sr = librosa.load(audio_path, sr=8000, mono=True)
-    duration = len(y) / sr
-    
-    # Cache this for later use
-    _audio_cache[audio_path] = {'duration': duration}
-    
     # Downsample for visualization
     chunk_size = max(1, len(y) // num_points)
     
@@ -257,10 +248,6 @@ def get_audio_duration(audio_path: str) -> float:
     Get the duration of an audio file in seconds.
     Uses ffprobe for speed (doesn't decode the entire file).
     """
-    # Check cache first
-    if audio_path in _audio_cache and 'duration' in _audio_cache[audio_path]:
-        return _audio_cache[audio_path]['duration']
-    
     try:
         # Use ffprobe for fast duration detection
         cmd = [
@@ -270,9 +257,7 @@ def get_audio_duration(audio_path: str) -> float:
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
         if result.returncode == 0:
             data = json.loads(result.stdout)
-            duration = float(data['format']['duration'])
-            _audio_cache[audio_path] = {'duration': duration}
-            return duration
+            return float(data['format']['duration'])
     except Exception:
         pass
     
@@ -283,15 +268,10 @@ def get_audio_duration(audio_path: str) -> float:
         # Get actual duration from file info
         import soundfile as sf
         info = sf.info(audio_path)
-        duration = info.duration
-        _audio_cache[audio_path] = {'duration': duration}
-        return duration
+        return info.duration
     except Exception:
         pass
     
     # Last resort: load full file
     y, sr = librosa.load(audio_path, sr=8000, mono=True)
-    duration = len(y) / sr
-    _audio_cache[audio_path] = {'duration': duration}
-    return duration
-
+    return len(y) / sr
