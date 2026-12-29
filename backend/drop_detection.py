@@ -176,18 +176,24 @@ WINDOW_BARS = {"standard": (16, 18), "short": (8, 16)}
 
 
 def candidate_windows(drop: float, bpm: float, beats: np.ndarray, duration: float) -> dict[str, DropWindow]:
-    def snap(time: float) -> float:
-        if time <= 0 or time >= duration:
-            return min(duration, max(0, time))
-        if beats.size:
-            index = int(np.searchsorted(beats, time))
-            nearest = beats[max(0, index - 1):index + 1]
-            return min(duration, max(0, float(nearest[np.argmin(np.abs(nearest - time))])))
-        return time
+    beat_duration = 60 / bpm
+    drop_index = None
+    if beats.size and beats[0] <= drop <= beats[-1]:
+        right = int(np.searchsorted(beats, drop))
+        left = max(0, right - 1)
+        drop_index = left if drop - beats[left] <= beats[right] - drop else right
 
-    bar = 240 / bpm
+    def boundary(offset: int) -> float:
+        if drop_index is None:
+            time = drop + offset * beat_duration
+        else:
+            target = drop_index + offset
+            edge = min(len(beats) - 1, max(0, target))
+            time = float(beats[edge]) + (target - edge) * beat_duration
+        return min(duration, max(0, time))
+
     return {
-        preset: DropWindow(start_time=snap(drop - pre * bar), end_time=snap(drop + post * bar))
+        preset: DropWindow(start_time=boundary(-4 * pre), end_time=boundary(4 * post))
         for preset, (pre, post) in WINDOW_BARS.items()
     }
 

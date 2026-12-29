@@ -101,6 +101,21 @@ def test_window_snapping_and_clamping():
     assert all(window.model_dump() == {"start_time": 0, "end_time": 20} for window in windows.values())
 
 
+def test_window_counts_grid_beats_across_tempo_change():
+    beats = np.concatenate((np.arange(0, 40, 0.5), np.arange(40, 90, 0.375)))
+    windows = drops.candidate_windows(43.08, 160, beats, 100)
+
+    assert windows["standard"].start_time == pytest.approx(12)
+    assert windows["standard"].end_time == pytest.approx(70)
+    assert windows["short"].start_time == pytest.approx(28)
+    assert windows["short"].end_time == pytest.approx(67)
+
+    partial_grid = beats[60:120]
+    standard = drops.candidate_windows(43.08, 160, partial_grid, 100)["standard"]
+    assert standard.start_time == pytest.approx(16.5)
+    assert standard.end_time == pytest.approx(70)
+
+
 def test_bass_return_requires_a_cut():
     sr = 8000
     t = np.arange(sr * 20) / sr
