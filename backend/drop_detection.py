@@ -52,15 +52,21 @@ def effective_bpm(value: float | str | None) -> float | None:
     return bpm * 2 if bpm < 100 else bpm
 
 
+def _b64decode_serato(data: str | bytes) -> bytes:
+    if isinstance(data, str):
+        data = data.encode("ascii")
+    encoded = b"".join(data.split(b"\0", 1)[0].split())
+    if len(encoded) % 4 == 1:
+        encoded += b"A"
+    return base64.b64decode(encoded + b"=" * (-len(encoded) % 4), validate=True)
+
+
 def parse_markers2(data: bytes) -> dict[int, float]:
     version = b"\x01\x01"
     if not data.startswith(version):
         return {}
-    encoded = b"".join(data[2:].split(b"\0", 1)[0].split())
-    if len(encoded) % 4 == 1:
-        encoded += b"A"
     try:
-        payload = base64.b64decode(encoded + b"=" * (-len(encoded) % 4), validate=True)
+        payload = _b64decode_serato(data[2:])
     except ValueError:
         return {}
     if not payload.startswith(version):
@@ -127,12 +133,12 @@ def parse_beatgrid(data: bytes) -> BeatGrid | None:
 
 
 def _serato_payload(data: str | bytes, name: str) -> bytes:
-    if isinstance(data, str):
+    header = b"application/octet-stream\0\0" + name.encode("ascii") + b"\0"
+    if isinstance(data, str) or not data.startswith(header):
         try:
-            data = base64.b64decode(data)
+            data = _b64decode_serato(data)
         except ValueError:
             return b""
-    header = b"application/octet-stream\0\0" + name.encode("ascii") + b"\0"
     return data[len(header):] if data.startswith(header) else b""
 
 

@@ -8,6 +8,7 @@ import pytest
 import soundfile as sf
 from fastapi.testclient import TestClient
 from mutagen.id3 import GEOB, ID3, TBPM
+from mutagen.mp4 import MP4FreeForm
 
 import drop_detection as drops
 import main
@@ -39,21 +40,34 @@ def test_reads_serato_id3_tags(monkeypatch):
     np.testing.assert_allclose(grid.beat_times(4.8), np.arange(12) * 0.4 + 0.25)
 
 
-def test_reads_serato_flac_and_mp4_tags(monkeypatch):
+@pytest.mark.parametrize("encoding", ["padded", "unpadded"])
+def test_reads_serato_flac_and_mp4_tags(monkeypatch, encoding):
     def wrapped(name, payload):
         return b"application/octet-stream\0\0" + name + b"\0" + payload
 
     markers = wrapped(b"Serato Markers2", markers_blob())
     grid = wrapped(b"Serato BeatGrid", beatgrid_blob())
+
+    def encode(payload):
+        encoded = base64.b64encode(payload)
+        if encoding == "unpadded":
+            return encoded[:16] + b"\r\n" + encoded[16:].rstrip(b"=")
+        return encoded
+
     for cls, tags in [
         (drops.FLAC, {
-            "SERATO_MARKERS_V2": [base64.b64encode(markers).decode()],
-            "SERATO_BEATGRID": [base64.b64encode(grid).decode()],
+            "SERATO_MARKERS_V2": [encode(markers).decode()],
+            "SERATO_BEATGRID": [encode(grid).decode()],
             "BPM": ["75"],
         }),
         (drops.MP4, {
             "----:com.serato.dj:markersv2": [markers],
             "----:com.serato.dj:beatgrid": [grid],
+            "tmpo": [75],
+        }),
+        (drops.MP4, {
+            "----:com.serato.dj:markersv2": [MP4FreeForm(encode(markers))],
+            "----:com.serato.dj:beatgrid": [MP4FreeForm(encode(grid))],
             "tmpo": [75],
         }),
     ]:
