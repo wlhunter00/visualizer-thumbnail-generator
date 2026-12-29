@@ -106,7 +106,8 @@ class BeatGrid:
         intervals = [step / 2 if step > 0.6 else step for step in intervals]
         beats = []
         for index, (start, step) in enumerate(zip(self.positions, intervals)):
-            end = min(duration, self.positions[index + 1]) if index + 1 < len(self.positions) else duration
+            next_marker = self.positions[index + 1] if index + 1 < len(self.positions) else math.inf
+            end = min(duration, next_marker - 1e-3)
             if start > duration:
                 break
             # Extend the first segment back to the start of the file.
@@ -200,7 +201,12 @@ def detect_bass_returns(y: np.ndarray, sr: int, beats: np.ndarray) -> list[tuple
     frequencies = librosa.fft_frequencies(sr=sr, n_fft=fft)
     low = np.sum(np.abs(spectrum[(frequencies > 0) & (frequencies < 250)]) ** 2, axis=0)
     boundaries = np.clip(np.rint(beats * sr / hop).astype(int), 0, len(low))
-    power = np.array([low[a:b].mean() if b > a else 0.0 for a, b in zip(boundaries, boundaries[1:])])
+    starts, ends = boundaries[:-1], boundaries[1:]
+    valid = ends > starts
+    if np.count_nonzero(valid) < 7:
+        return []
+    beat_starts = beats[:-1][valid]
+    power = np.array([low[a:b].mean() for a, b in zip(starts[valid], ends[valid])])
     peak = power.max()
     if peak <= 0:
         return []
@@ -214,7 +220,7 @@ def detect_bass_returns(y: np.ndarray, sr: int, beats: np.ndarray) -> list[tuple
         jump = db[index] - db[index - 1]
         if after >= strong_bass - 1 and db[index] >= after - 3 and jump >= 3 and gap >= 10:
             score = min(gap, 20) + after + min(jump, 20)
-            returns.append((float(beats[index]), float(score)))
+            returns.append((float(beat_starts[index]), float(score)))
     return sorted(returns, key=lambda pair: pair[1], reverse=True)
 
 

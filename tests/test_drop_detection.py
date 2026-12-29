@@ -116,6 +116,20 @@ def test_bass_return_requires_a_cut():
     assert drops.detect_bass_returns(bass + treble, sr, beats)[0][0] == 10
 
 
+def test_grid_boundary_does_not_create_a_false_bass_return():
+    grid = drops.BeatGrid(positions=(0, 3.125), segment_beats=(29,), bpm=120)
+    beats = grid.beat_times(10)
+    assert np.all(np.diff(beats) > 1e-3)
+    assert beats[29] == 3.125
+
+    sr = 8000
+    time = np.arange(sr * 10) / sr
+    bass = np.sin(2 * np.pi * 80 * time)
+    overlapping_beats = np.insert(beats, 29, [beats[29] - 1e-4, beats[29]])
+    assert drops.detect_bass_returns(bass, sr, overlapping_beats) == []
+    assert drops.detect_bass_returns(bass, sr, np.full(12, 3.125)) == []
+
+
 def test_candidate_priority_dedup_and_empty_fallback():
     beats = np.arange(0, 120, 0.5)
     returns = [(41, 10), (65, 9), (70, 8), (110, 7), (99, 6)]
