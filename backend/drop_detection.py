@@ -177,11 +177,15 @@ WINDOW_BARS = {"standard": (16, 18), "short": (8, 16)}
 
 def candidate_windows(drop: float, bpm: float, beats: np.ndarray, duration: float) -> dict[str, DropWindow]:
     beat_duration = 60 / bpm
-    drop_index = None
-    if beats.size and beats[0] <= drop <= beats[-1]:
-        right = int(np.searchsorted(beats, drop))
+
+    def nearest_beat_index(time: float) -> int | None:
+        if not beats.size or not beats[0] <= time <= beats[-1]:
+            return None
+        right = int(np.searchsorted(beats, time))
         left = max(0, right - 1)
-        drop_index = left if drop - beats[left] <= beats[right] - drop else right
+        return left if time - beats[left] <= beats[right] - time else right
+
+    drop_index = nearest_beat_index(drop)
 
     def boundary(offset: int) -> float:
         if drop_index is None:
@@ -190,6 +194,9 @@ def candidate_windows(drop: float, bpm: float, beats: np.ndarray, duration: floa
             target = drop_index + offset
             edge = min(len(beats) - 1, max(0, target))
             time = float(beats[edge]) + (target - edge) * beat_duration
+        nearest = nearest_beat_index(time)
+        if nearest is not None:
+            time = float(beats[nearest])
         return min(duration, max(0, time))
 
     return {

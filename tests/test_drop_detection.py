@@ -116,6 +116,17 @@ def test_window_counts_grid_beats_across_tempo_change():
     assert standard.end_time == pytest.approx(70)
 
 
+@pytest.mark.parametrize(
+    ("cue", "expected_start", "expected_end"),
+    [(10.8, 0, 46.75), (75.2, 43.25, 111.2)],
+)
+def test_window_snaps_fallback_cuts_for_cues_outside_grid(cue, expected_start, expected_end):
+    beats = np.arange(30.25, 70, 0.5)
+    standard = drops.candidate_windows(cue, 120, beats, 120)["standard"]
+    assert standard.start_time == pytest.approx(expected_start)
+    assert standard.end_time == pytest.approx(expected_end)
+
+
 def test_bass_return_requires_a_cut():
     sr = 8000
     t = np.arange(sr * 20) / sr
