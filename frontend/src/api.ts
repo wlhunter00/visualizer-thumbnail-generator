@@ -1,4 +1,4 @@
-import { EffectToggles, ImageAnalysis, AudioFeatures, AudioMetrics, GenerateSettings, GenerationStatus, SavedEffectPreset } from './types';
+import { EffectToggles, ImageAnalysis, AudioFeatures, AudioMetrics, GenerateSettings, GenerationStatus, SavedEffectPreset, DropAnalysis } from './types';
 
 const API_BASE = '/api';
 
@@ -32,7 +32,7 @@ export async function uploadImage(sessionId: string, file: File): Promise<{ path
   return res.json();
 }
 
-export async function uploadAudio(sessionId: string, file: File): Promise<{ path: string; duration: number }> {
+export async function uploadAudio(sessionId: string, file: File): Promise<{ path: string; duration: number; drop_analysis: DropAnalysis }> {
   const formData = new FormData();
   formData.append('file', file);
   
@@ -51,6 +51,12 @@ export async function uploadAudio(sessionId: string, file: File): Promise<{ path
 // ============================================================================
 // Audio Endpoints
 // ============================================================================
+
+export async function getDropAnalysis(sessionId: string): Promise<DropAnalysis> {
+  const res = await fetch(`${API_BASE}/audio/drops/${sessionId}`);
+  if (!res.ok) throw new Error('Failed to get drop analysis');
+  return res.json();
+}
 
 export async function getWaveform(sessionId: string): Promise<{ waveform: [number, number][]; duration: number }> {
   const res = await fetch(`${API_BASE}/audio/waveform/${sessionId}`);

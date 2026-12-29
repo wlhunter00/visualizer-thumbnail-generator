@@ -1,6 +1,7 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
 import { Play, Pause, Volume2, Loader2 } from 'lucide-react';
 import { useOptionalAudioPreview } from '../context/AudioPreviewContext';
+import type { DropAnalysis, DropCandidate, DropPreset } from '../types';
 
 interface WaveformSelectorProps {
   waveformData: [number, number][];
@@ -9,6 +10,11 @@ interface WaveformSelectorProps {
   endTime: number;
   onRegionChange: (start: number, end: number) => void;
   audioUrl?: string;
+  dropAnalysis: DropAnalysis | null;
+  selectedCandidateId: string | null;
+  dropPreset: DropPreset;
+  onCandidateSelect: (candidate: DropCandidate) => void;
+  onPresetChange: (preset: DropPreset) => void;
 }
 
 export default function WaveformSelector({
@@ -18,6 +24,11 @@ export default function WaveformSelector({
   endTime,
   onRegionChange,
   audioUrl,
+  dropAnalysis,
+  selectedCandidateId,
+  dropPreset,
+  onCandidateSelect,
+  onPresetChange,
 }: WaveformSelectorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -191,6 +202,12 @@ export default function WaveformSelector({
   const startPercent = timeToPercent(startTime);
   const endPercent = timeToPercent(endTime);
   const playheadPercent = timeToPercent(currentTime);
+  const candidates = dropAnalysis?.candidates ?? [];
+
+  const selectionClass = (active: boolean) =>
+    `rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+      active ? 'border-accent bg-accent/10 text-accent-dark' : 'border-surface-200 text-surface-700 hover:bg-surface-100'
+    }`;
 
   const renderWaveform = () => {
     const numBars = 100;
@@ -221,6 +238,38 @@ export default function WaveformSelector({
         <audio ref={audioRef} src={audioUrl} preload="auto" className="hidden" />
       )}
 
+      {candidates.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div role="group" aria-label="Drop candidates" className="flex flex-wrap gap-1.5">
+            {candidates.map(candidate => (
+              <button
+                key={candidate.id}
+                type="button"
+                aria-pressed={candidate.id === selectedCandidateId}
+                className={selectionClass(candidate.id === selectedCandidateId)}
+                onClick={() => { pausePreview(); onCandidateSelect(candidate); }}
+              >
+                {candidate.label} · {formatTime(candidate.time)}
+              </button>
+            ))}
+          </div>
+          <div role="group" aria-label="Lead-in length" className="flex gap-1.5">
+            {(['standard', 'short'] as const).map(preset => (
+              <button
+                key={preset}
+                type="button"
+                aria-pressed={preset === dropPreset}
+                className={selectionClass(preset === dropPreset)}
+                title={preset === 'standard' ? '16 bars before, 18 bars after' : '8 bars before, 16 bars after'}
+                onClick={() => { pausePreview(); onPresetChange(preset); }}
+              >
+                {preset === 'standard' ? '16-bar' : '8-bar'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div ref={containerRef} className="waveform-container h-24 relative cursor-pointer select-none">
         {renderWaveform()}
         <div className="absolute inset-y-0 left-0 bg-white/70 pointer-events-none" style={{ width: `${startPercent}%` }} />
@@ -230,6 +279,16 @@ export default function WaveformSelector({
           style={{ left: `${startPercent}%`, width: `${endPercent - startPercent}%` }}
           onMouseDown={(e) => handleMouseDown(e, 'region')}
         />
+        {candidates.map(candidate => (
+          <div
+            key={candidate.id}
+            aria-hidden="true"
+            className={`absolute inset-y-0 w-px pointer-events-none ${
+              candidate.id === selectedCandidateId ? 'bg-accent-dark/80' : 'bg-surface-500/50'
+            }`}
+            style={{ left: `${timeToPercent(candidate.time)}%` }}
+          />
+        ))}
         {audioUrl && (
           <div
             className="absolute inset-y-0 w-0.5 bg-red-500 pointer-events-none z-10"

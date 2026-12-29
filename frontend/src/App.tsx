@@ -8,6 +8,9 @@ import {
   normalizeEffectToggles,
   ImageAnalysis,
   AudioFeatures,
+  DropAnalysis,
+  DropCandidate,
+  DropPreset,
   RENDER_RESOLUTIONS
 } from './types';
 import { 
@@ -70,6 +73,9 @@ function MainApp({ initialSessionId }: MainAppProps) {
   const [audioPreviewUrl, setAudioPreviewUrl] = useState<string | null>(null);
   const [audioDuration, setAudioDuration] = useState<number>(0);
   const [waveformData, setWaveformData] = useState<[number, number][]>([]);
+  const [dropAnalysis, setDropAnalysis] = useState<DropAnalysis | null>(null);
+  const [selectedCandidateId, setSelectedCandidateId] = useState<string | null>(null);
+  const [dropPreset, setDropPreset] = useState<DropPreset>('standard');
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [isUploadingAudio, setIsUploadingAudio] = useState(false);
   
@@ -168,16 +174,22 @@ function MainApp({ initialSessionId }: MainAppProps) {
       setError(null);
       setIsUploadingAudio(true);
       setAudioFile(file);
+      setDropAnalysis(null);
+      setSelectedCandidateId(null);
+      setDropPreset('standard');
       
       // Create local blob URL for instant playback preview
       const localAudioUrl = URL.createObjectURL(file);
       setAudioPreviewUrl(localAudioUrl);
       
-      const { duration } = await uploadAudio(sessionId, file);
+      const { duration, drop_analysis } = await uploadAudio(sessionId, file);
       setAudioDuration(duration);
+      setDropAnalysis(drop_analysis);
+      setSelectedCandidateId(drop_analysis?.selected_candidate_id ?? null);
       setSettings(s => ({
         ...s,
-        end_time: Math.min(30, duration),
+        start_time: drop_analysis?.default_window.start_time ?? 0,
+        end_time: drop_analysis?.default_window.end_time ?? Math.min(30, duration),
       }));
       
       // Get waveform
@@ -192,6 +204,8 @@ function MainApp({ initialSessionId }: MainAppProps) {
       setError(err instanceof Error ? err.message : 'Failed to upload audio');
       setAudioFile(null);
       setAudioPreviewUrl(null);
+      setDropAnalysis(null);
+      setSelectedCandidateId(null);
     } finally {
       setIsUploadingAudio(false);
     }
@@ -199,8 +213,21 @@ function MainApp({ initialSessionId }: MainAppProps) {
   
   // Handle region selection
   const handleRegionChange = useCallback((start: number, end: number) => {
+    setSelectedCandidateId(null);
     setSettings(s => ({ ...s, start_time: start, end_time: end }));
   }, []);
+
+  function applyDrop(candidate: DropCandidate, preset: DropPreset) {
+    setSelectedCandidateId(candidate.id);
+    setDropPreset(preset);
+    setSettings(s => ({ ...s, ...candidate.windows[preset] }));
+  }
+
+  function handleDropPresetChange(preset: DropPreset) {
+    const candidate = dropAnalysis?.candidates.find(item => item.id === selectedCandidateId);
+    if (candidate) applyDrop(candidate, preset);
+    else setDropPreset(preset);
+  }
   
   // Handle aspect ratio change (preview only; export selection is separate)
   const handleAspectRatioChange = useCallback((value: string) => {
@@ -300,6 +327,9 @@ function MainApp({ initialSessionId }: MainAppProps) {
       setAudioPreviewUrl(null);
       setAudioDuration(0);
       setWaveformData([]);
+      setDropAnalysis(null);
+      setSelectedCandidateId(null);
+      setDropPreset('standard');
       setImageAnalysis(null);
       setHasAttemptedAnalysis(false);
       setEffectToggles(DEFAULT_EFFECT_TOGGLES);
@@ -618,6 +648,11 @@ function MainApp({ initialSessionId }: MainAppProps) {
                       startTime={settings.start_time}
                       endTime={settings.end_time}
                       onRegionChange={handleRegionChange}
+                      dropAnalysis={dropAnalysis}
+                      selectedCandidateId={selectedCandidateId}
+                      dropPreset={dropPreset}
+                      onCandidateSelect={candidate => applyDrop(candidate, dropPreset)}
+                      onPresetChange={handleDropPresetChange}
                       audioUrl={audioPreviewUrl || undefined}
                     />
                   </div>
